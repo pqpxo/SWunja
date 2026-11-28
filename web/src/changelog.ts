@@ -4,6 +4,21 @@ export type Release = { version: string; date: string; changes: string[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.22.0', date: '2026-11-28', changes: [
+      'swjtrack: tracking a folder inside another tracked folder (say ~ and ~/docker) no longer records every change twice. Each change is recorded once, under the innermost folder, and swjtrack says so when you add one.',
+      'swjtrack: a backlog that grows past 20,000 changes is condensed to one entry per file (temporary files that came and went are dropped) plus the newest commands, and swjtrack status says when that happened.',
+      'swjtrack sync sends a large backlog as several items within SWunja\'s limits, instead of one item that silently left the rest out.',
+      'The agent is now 1.5.0; swjtrack update gets it.',
+    ],
+  },
+  {
+    version: '1.21.0', date: '2026-11-28', changes: [
+      'swjtrack uses far less CPU: it checks tracked folders every 30 seconds instead of every 5, matches ignore patterns in one pass, and reads only new lines of its activity file. On a folder of about 20,000 files that is under 1% CPU instead of about 10%.',
+      'swjtrack skips app data folders named data, db, volumes and logs (like the ./data bind mounts your apps keep), which change on their own and are not your work. Anything already waiting from them is left out of the next sync rather than reported as deleted.',
+      'The agent is now 1.4.0; swjtrack update gets it.',
+    ],
+  },
+  {
     version: '1.20.0', date: '2026-11-25', changes: [
       'A Notifications switch under Settings in the sidebar pauses every notification channel at once (the bell is crossed out and amber while paused). While paused, alerts (outages, overdue maintenance, updates, activity reminders) are dropped rather than saved for later; Test buttons in Settings still send.',
     ],

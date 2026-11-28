@@ -693,6 +693,117 @@ class Ignoring(unittest.TestCase):
         self.assertEqual(sw.main(['unignore', '*.bak']), 1)
 
 
+class LightWatcher(unittest.TestCase):
+    """The watcher stays cheap: app data folders are skipped and the events file is only parsed as it grows."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        os.environ['SWJTRACK_HOME'] = self.home
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        sw.track(self.dir, 7200)
+
+    def tearDown(self):
+        os.environ.pop('SWJTRACK_HOME', None)
+
+    def test_data_and_database_folders_are_skipped(self):
+        for p in ('nextcloud/data/files/a.jpg', 'immich/volumes/pg/1', 'app/db/x.db', 'app/logs/today.txt', 'redis/docker-compose.yml', 'app/docker-compose.yml'):
+            os.makedirs(os.path.dirname(os.path.join(self.dir, p)), exist_ok=True)
+            Path(self.dir, p).write_text('x')
+        sw.watch_once(self.dir)
+        names = sorted(os.path.relpath(f['path'], self.dir).replace(os.sep, '/') for f in sw.collect(self.dir)['files'])
+        self.assertEqual(names, ['app/docker-compose.yml', 'redis/docker-compose.yml'], 'an app folder named redis is still tracked')
+
+    def test_newly_skipped_files_and_queued_events_are_not_reported(self):
+        # an older agent recorded these before data folders were skipped
+        for rel, change in ((('nc', 'data', 'a'), 'edited'), (('nc', 'compose.yml'), 'edited')):
+            sw._append(self.dir, {'t': 1, 'kind': 'file', 'path': os.path.join(self.dir, *rel), 'change': change})
+        sw._write_json(sw._snap_path(self.dir), {os.path.join('nc', 'data', 'b'): 1.0})
+        sw.watch_once(self.dir)                       # nc/data/b is now skipped, so it is not "deleted"
+        self.assertEqual([os.path.relpath(f['path'], self.dir) for f in sw.collect(self.dir)['files']], [os.path.join('nc', 'compose.yml')])
+
+    def test_events_file_is_read_incrementally_and_reread_after_a_sync(self):
+        for i in range(3):
+            sw.record_cmd(self.dir, f'{i}  echo {i}', 0)
+        self.assertEqual(len(sw._events(self.dir)), 3)
+        reads = []
+        real_open = open
+        sw.open = lambda p, *a, **k: (reads.append(Path(p).name), real_open(p, *a, **k))[1]
+        try:
+            sw.record_cmd(self.dir, '9  echo new', 0)
+            self.assertEqual([e['cmd'] for e in sw._events(self.dir)][-1], 'echo new')
+            self.assertEqual(len(sw._events(self.dir)), 4)
+        finally:
+            del sw.open
+        # a sync rewrites the file with what is left: the cache notices and starts again
+        sw._write_text(sw._events_path(self.dir), ''.join(json.dumps(e) + '\n' for e in sw._events(self.dir)[3:]))
+        self.assertEqual([e['cmd'] for e in sw._events(self.dir)], ['echo new'])
+        os.remove(sw._events_path(self.dir))
+        self.assertEqual(sw._events(self.dir), [])
+
+    def test_nested_tracked_folders_record_each_change_once(self):
+        inner = os.path.join(self.dir, 'docker', 'app')
+        os.makedirs(inner)
+        sw.track(inner, 7200)
+        self.assertIn('inside', sw.nesting_note(inner))
+        self.assertIn('contains', sw.nesting_note(self.dir))
+        Path(inner, 'compose.yml').write_text('x')
+        Path(self.dir, 'notes.txt').write_text('x')
+        # an older agent already queued the inner file under the outer folder too
+        sw._append(self.dir, {'t': 1, 'kind': 'file', 'path': os.path.join(inner, 'old.yml'), 'change': 'edited'})
+        sw.watch_once(self.dir)
+        sw.watch_once(inner)
+        names = lambda f: [os.path.basename(e['path']) for e in sw.collect(f)['files']]
+        self.assertEqual(names(self.dir), ['notes.txt'])
+        self.assertEqual(names(inner), ['compose.yml'])
+
+    def test_a_runaway_backlog_is_condensed(self):
+        old, sw.MAX_WAITING = sw.MAX_WAITING, 50
+        try:
+            p = lambda n: os.path.join(self.dir, n)
+            for i in range(40):  # one busy file, edited and deleted and recreated over and over
+                sw._append(self.dir, {'t': i, 'kind': 'file', 'path': p('busy.txt'), 'change': ('created', 'deleted', 'edited')[i % 3]})
+                sw._append(self.dir, {'t': i, 'kind': 'file', 'path': p(f'tmp{i}'), 'change': 'created'})
+                sw._append(self.dir, {'t': i, 'kind': 'file', 'path': p(f'tmp{i}'), 'change': 'deleted'})
+            sw.record_cmd(self.dir, '1  ls', 0)
+            Path(self.dir, 'new.txt').write_text('x')
+            sw.watch_once(self.dir)               # 122 events waiting, so it condenses
+            files = {os.path.basename(f['path']): f['change'] for f in sw.collect(self.dir)['files']}
+            self.assertEqual(files, {'busy.txt': 'created', 'new.txt': 'created'}, 'temp files that came and went are dropped')
+            self.assertEqual([c['cmd'] for c in sw.collect(self.dir)['commands']], ['ls'])
+            self.assertGreater(sw.tracked()[self.dir]['condensed'], 100)
+        finally:
+            sw.MAX_WAITING = old
+
+    def test_a_big_backlog_syncs_as_several_items_and_nothing_is_dropped(self):
+        srv = FakeServer()
+        old = dict(sw.CAPS)
+        sw.CAPS.update(files=3, commands=2)
+        try:
+            for i in range(7):
+                sw._append(self.dir, {'t': i, 'kind': 'file', 'path': os.path.join(self.dir, f'f{i}'), 'change': 'created'})
+            for i in range(3):
+                sw.record_cmd(self.dir, f'{i}  echo {i}', 0)
+            sw.sync({'server': srv.url, 'token': 't'}, self.dir)
+            sent = [b for path, b in srv.bodies if path == '/api/activity']
+            self.assertEqual(sorted(os.path.basename(f['path']) for b in sent for f in b['files']), [f'f{i}' for i in range(7)])
+            self.assertEqual(sorted(c['cmd'] for b in sent for c in b['commands']), ['echo 0', 'echo 1', 'echo 2'])
+            self.assertTrue(all(len(b['files']) <= 3 and len(b['commands']) <= 2 for b in sent))
+            self.assertEqual(sw._events(self.dir), [])
+        finally:
+            sw.CAPS.clear()
+            sw.CAPS.update(old)
+            srv.close()
+
+    def test_a_half_written_line_waits_for_the_next_read(self):
+        sw.record_cmd(self.dir, '1  ls', 0)
+        with open(sw._events_path(self.dir), 'a', encoding='utf-8') as f:
+            f.write('{"t": 2, "kind": "cmd", "cmd": "pw')
+        self.assertEqual(len(sw._events(self.dir)), 1)
+        with open(sw._events_path(self.dir), 'a', encoding='utf-8') as f:
+            f.write('d", "exit": 0}\n')
+        self.assertEqual([e['cmd'] for e in sw._events(self.dir)], ['ls', 'pwd'])
+
+
 class Update(unittest.TestCase):
     """swjtrack update: fetches /swjtrack from the server and installs it only if it is a working script."""
 
