@@ -203,7 +203,7 @@ The agent lives in `~/.local/bin/swjtrack`. Its config (server and token) is in 
 
 Inside a tracked folder:
 - **Commands** you type, with their exit codes.
-- **Files** created, edited or deleted, found by a background watcher every few seconds. Logs, swap files and SQLite journals are skipped, and `swjtrack ignore` skips anything else (see below).
+- **Files** created, edited or deleted, found by a background watcher every 30 seconds. Logs, swap files, SQLite journals and app data folders (`data`, `db`, `volumes`, `logs`, `node_modules`, `.git`) are skipped, and `swjtrack ignore` skips anything else (see below).
 - **Git commits** made since the last sync.
 
 From Claude Code (any folder): the prompts you typed, the commands it ran and the files it changed.
