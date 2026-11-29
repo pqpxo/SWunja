@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildApp, trustProxy } from './main.ts';
 import { openDb } from './db.ts';
-import { checkSession, createSession } from './services.ts';
+import { checkSession, createSession, createToken } from './services.ts';
 
 const fresh = async () => {
   const dir = mkdtempSync(join(tmpdir(), 'smj-'));
@@ -62,4 +62,45 @@ test('a login expires after 90 days unused', () => {
   db.prepare("UPDATE sessions SET last_used='2020-01-01T00:00:00Z'").run();
   assert.equal(checkSession(db, token), false);
   assert.equal((db.prepare('SELECT count(*) n FROM sessions').get() as { n: number }).n, 0, 'and is removed');
+});
+
+test('FRAME_ANCESTORS=self lets the same origin frame SWunja (SWSuite), and nothing else', async () => {
+  process.env.FRAME_ANCESTORS = 'self';
+  const { app } = await fresh();
+  try {
+    const r = await app.inject({ url: '/api/health' });
+    assert.match(String(r.headers['content-security-policy']), /frame-ancestors 'self'$/);
+    assert.equal(r.headers['x-frame-options'], 'SAMEORIGIN');
+  } finally { delete process.env.FRAME_ANCESTORS; await app.close(); }
+});
+
+test('AUTH_DISABLED trusts the proxy for the browser but still checks API tokens', async () => {
+  process.env.AUTH_DISABLED = 'true';
+  const { dir, app } = await fresh();
+  try {
+    const status = (await app.inject({ url: '/api/auth/status' })).json();
+    assert.deepEqual(status, { setup: true, authed: true, sign_in: false });
+    assert.equal((await app.inject({ url: '/api/tasks' })).statusCode, 200);
+    for (const authorization of ['Bearer nope', 'Bearer ', 'bearer'])
+      assert.equal((await app.inject({ url: '/api/tasks', headers: { authorization } })).statusCode, 401, authorization);
+    const { token } = createToken(openDb(join(dir, 'samunja.db')), 'agent');
+    assert.equal((await app.inject({ url: '/api/tasks', headers: { authorization: `Bearer ${token}` } })).statusCode, 200);
+  } finally { delete process.env.AUTH_DISABLED; await app.close(); }
+});
+
+test('without AUTH_DISABLED a browser still has to sign in', async () => {
+  const { app } = await fresh();
+  try {
+    assert.equal((await app.inject({ url: '/api/auth/status' })).json().sign_in, true);
+    assert.equal((await app.inject({ url: '/api/tasks' })).statusCode, 401);
+  } finally { await app.close(); }
+});
+
+test('the installer keeps the proxy path it is served under, and ignores a bad one', async () => {
+  const { app } = await fresh();
+  try {
+    const at = (p: string) => app.inject({ url: '/swjtrack/install', headers: { host: 'suite.lan', 'x-forwarded-prefix': p } });
+    assert.match((await at('/swunja')).body, /SERVER="http:\/\/suite\.lan\/swunja"/);
+    assert.match((await at('/x"; id; "')).body, /SERVER="http:\/\/suite\.lan"/);
+  } finally { await app.close(); }
 });

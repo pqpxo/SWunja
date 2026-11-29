@@ -77,7 +77,18 @@ function loginLimiter() {
 }
 
 const bearer = (req: FastifyRequest) => /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1];
-export const isAuthed = (db: DatabaseSync, req: FastifyRequest) => s.checkSession(db, req.cookies[COOKIE]) || s.checkToken(db, bearer(req));
+/** AUTH_DISABLED=true: a proxy in front (such as SWSuite's login) does the signing in, so SWunja asks for no password.
+ * Any request that sends a bearer token, even an empty one, still needs a valid token. */
+export const authDisabled = () => /^(1|true|yes)$/i.test(process.env.AUTH_DISABLED ?? '');
+export const isAuthed = (db: DatabaseSync, req: FastifyRequest) => authDisabled()
+  ? (/^Bearer/i.test(req.headers.authorization ?? '') ? s.checkToken(db, bearer(req)) : true)
+  : s.checkSession(db, req.cookies[COOKIE]) || s.checkToken(db, bearer(req));
+/** The path a proxy serves SWunja under (X-Forwarded-Prefix, eg /swunja), for links it hands out. Letters only, so it is
+ * safe to put in the swjtrack install script. */
+const prefix = (req: FastifyRequest) => {
+  const p = String(req.headers['x-forwarded-prefix'] ?? '').replace(/\/+$/, '');
+  return /^(\/[a-z0-9_-]+)+$/i.test(p) ? p : '';
+};
 
 const num = (v: string | undefined) => (v === undefined || v === '' ? undefined : Number(v));
 const bool = (v: string | undefined) => (v === undefined || v === '' ? undefined : v === 'true' || v === '1');
@@ -113,7 +124,7 @@ export function registerApi(fastify: FastifyInstance, db: DatabaseSync, dataDir:
   app.addHook('onRequest', (req, _reply, done) => { s.actor.run(bearer(req) ? 'api' : 'web', done); });
 
   app.get('/api/health', async () => ({ ok: true }));
-  app.get('/api/auth/status', async req => ({ setup: s.hasPassword(db), authed: isAuthed(db, req) }));
+  app.get('/api/auth/status', async req => ({ setup: authDisabled() || s.hasPassword(db), authed: isAuthed(db, req), sign_in: !authDisabled() }));
   app.post('/api/auth/setup', async (req: Req, reply) => {
     if (s.hasPassword(db)) throw new s.HttpError(409, 'Already set up');
     s.setPassword(db, req.body?.password);
@@ -236,7 +247,7 @@ export function registerApi(fastify: FastifyInstance, db: DatabaseSync, dataDir:
   // the swjtrack installer (outside /api, so no login): fetches the script from this same server
   app.get('/swjtrack/install', async (req, reply) => {
     if (!HOST.test(req.host ?? '')) return reply.code(400).type('text/plain; charset=utf-8').send('echo "swjtrack: use the plain address of your SWunja server" >&2; exit 1\n');
-    return reply.type('text/plain; charset=utf-8').send(installScript(`${req.protocol}://${req.host}`));
+    return reply.type('text/plain; charset=utf-8').send(installScript(`${req.protocol}://${req.host}${prefix(req)}`));
   });
   app.get('/api/activity/count', async () => ({ waiting: (db.prepare("SELECT count(*) n FROM activity WHERE status IN ('pending','matched')").get() as { n: number }).n }));
   app.post('/api/activity/sync', async () => ({ matched: await cl.matchPending(db) }));

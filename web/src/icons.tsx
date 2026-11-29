@@ -24,7 +24,7 @@ export function ProjectIcon({ icon, color, size = 16 }: { icon: string; color: s
   const c = color || 'var(--faint)';
   if (!icon) return <span className="dot" style={{ background: c }} aria-hidden />;
   const img = /^img:(\d+)$/.exec(icon);
-  if (img) return <img className="p-img" src={`/api/attachments/${img[1]}`} width={size} height={size} alt="" aria-hidden />;
+  if (img) return <img className="p-img" src={`api/attachments/${img[1]}`} width={size} height={size} alt="" aria-hidden />;
   const I = ICONS[icon];
   if (I) return <I size={size} color={c} strokeWidth={2.2} aria-hidden className="p-icon" />;
   return <span className="p-emoji" style={{ fontSize: size * .95 }} aria-hidden>{icon}</span>;

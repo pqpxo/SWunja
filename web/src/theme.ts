@@ -1,4 +1,4 @@
-import type { Appearance } from './api';
+import { IN_SUITE, type Appearance } from './api';
 
 // swatch = [background, surface, accent]; the full token sets live in styles.css under :root[data-theme=…]
 export const THEMES: { id: Appearance['theme']; name: string; swatch: [string, string, string] }[] = [
@@ -58,6 +58,7 @@ function inkFor(hex: string) {
 }
 
 export function applyAppearance(a: Appearance) {
+  if (IN_SUITE) return; // SWSuite's Settings own the look there
   const root = document.documentElement;
   root.dataset.theme = a.theme;
   root.style.setProperty('--font-body', `${FONTS.find(f => f.id === a.font)?.family ?? 'system-ui'}, system-ui, sans-serif`);

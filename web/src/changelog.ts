@@ -4,6 +4,14 @@ export type Release = { version: string; date: string; changes: string[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.23.0', date: '2026-11-29', changes: [
+      "SWunja can run inside SWSuite: it works under a path such as /swunja/ as well as at the root, and follows SWSuite's theme, accent and font there.",
+      "AUTH_DISABLED=true turns off SWunja's own password when a proxy in front (such as SWSuite's login) signs you in. API tokens for MCP, swjtrack and webhooks are still checked.",
+      'FRAME_ANCESTORS=self lets a portal on the same address show SWunja in a frame. By default nothing may.',
+      'The MCP, webhook and swjtrack install addresses in Settings and Activity include the path SWunja is served under.',
+    ],
+  },
+  {
     version: '1.22.0', date: '2026-11-28', changes: [
       'swjtrack: tracking a folder inside another tracked folder (say ~ and ~/docker) no longer records every change twice. Each change is recorded once, under the innermost folder, and swjtrack says so when you add one.',
       'swjtrack: a backlog that grows past 20,000 changes is condensed to one entry per file (temporary files that came and went are dropped) plus the newest commands, and swjtrack status says when that happened.',

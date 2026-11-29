@@ -20,13 +20,14 @@ export const trustProxy = (v = process.env.TRUST_PROXY) => (!v ? PRIVATE : v ===
 
 // Everything (scripts, styles, fonts) is served from here, so the policy can be strict. Inline styles stay allowed:
 // the editor and React set them. Images may come from https, as pasted into descriptions.
-const HEADERS = {
+// FRAME_ANCESTORS=self lets a portal on the same origin (such as SWSuite) show SWunja in a frame; by default nothing may.
+const headers = (self = /^'?self'?$/.test(process.env.FRAME_ANCESTORS ?? '')) => ({
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; "
-    + "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    + `font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${self ? "'self'" : "'none'"}`,
   'x-content-type-options': 'nosniff',
-  'x-frame-options': 'DENY',
+  'x-frame-options': self ? 'SAMEORIGIN' : 'DENY',
   'referrer-policy': 'same-origin',
-};
+});
 
 export async function buildApp(dataDir: string, o: { jobs?: boolean } = {}) {
   mkdirSync(dataDir, { recursive: true });
@@ -43,6 +44,7 @@ export async function buildApp(dataDir: string, o: { jobs?: boolean } = {}) {
     return reply.code(500).send({ error: 'Internal error' });
   });
 
+  const HEADERS = headers();
   app.addHook('onSend', async (_req, reply) => { reply.headers(HEADERS); });
   registerApi(app, db, dataDir);
 
@@ -68,7 +70,7 @@ export async function buildApp(dataDir: string, o: { jobs?: boolean } = {}) {
   if (existsSync(webDist)) {
     await app.register(fstatic, { root: webDist });
     app.setNotFoundHandler((req, reply) =>
-      req.url.startsWith('/api/') || req.method !== 'GET' ? reply.code(404).send({ error: 'Not found' }) : reply.sendFile('index.html'));
+      /^\/(api|suite)\//.test(req.url) || req.method !== 'GET' ? reply.code(404).send({ error: 'Not found' }) : reply.sendFile('index.html'));
   }
   if (o.jobs) {
     const timer = startJobs(db, dataDir, app.log);

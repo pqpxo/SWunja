@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { api, fileSize, get, type Appearance, type Field, type FieldType, type Template, type Token } from './api';
+import { api, BASE_URL, fileSize, get, IN_SUITE, type Appearance, type Field, type FieldType, type Template, type Token } from './api';
 import { ACCENTS, FONTS, THEMES } from './theme';
 import { go, useData } from './App';
 import { InlineAdd } from './ui';
@@ -201,7 +201,7 @@ function TokensTab() {
   const { err, run } = useAction();
   const load = () => get<Token[]>('/tokens').then(setTokens);
   useEffect(() => { load(); }, []);
-  const cmd = created && `claude mcp add --transport http swunja ${location.origin}/mcp --header "Authorization: Bearer ${created}"`;
+  const cmd = created && `claude mcp add --transport http swunja ${BASE_URL}/mcp --header "Authorization: Bearer ${created}"`;
   return (
     <>
       <p className="muted">Tokens let API clients and Claude Code (over MCP) act as you. A token is shown only once.</p>
@@ -234,12 +234,12 @@ function TokensTab() {
           </tbody>
         </table>
       </div>
-      <p className="muted small">MCP endpoint: <code>{location.origin}/mcp</code> (Streamable HTTP, bearer token).</p>
+      <p className="muted small">MCP endpoint: <code>{BASE_URL}/mcp</code> (Streamable HTTP, bearer token).</p>
       <section className="card">
         <h2 className="card-title">Logbook Webhook</h2>
         <p className="muted">Let other tools (Watchtower, Proxmox, Home Assistant, cron jobs) write to a project's logbook. Send JSON
           <code>{'{"title", "message", "kind"}'}</code> or plain text (first line is the title). <code>kind</code> is change, incident, maintenance or observation.</p>
-        <code className="block">{`curl -X POST "${location.origin}/api/hooks/log?project=server1&kind=change" \\
+        <code className="block">{`curl -X POST "${BASE_URL}/api/hooks/log?project=server1&kind=change" \\
   -H "Authorization: Bearer YOUR_TOKEN" -H "content-type: application/json" \\
   -d '{"title":"Updated containers","message":"webapp: 1.2 -> 1.3"}'`}</code>
       </section>
@@ -268,7 +268,7 @@ function ImportTab() {
         <h2 className="card-title">Export</h2>
         <p className="muted">Download everything (projects, tasks, lists, fields, logbook, maintenance, attachments and appearance) as one <code>.zip</code>.
           Your password, sessions and API tokens are never included.</p>
-        <a className="btn-like primary-link" href="/api/export" download>Export Data</a>
+        <a className="btn-like primary-link" href="api/export" download>Export Data</a>
       </section>
       <form className="card" onSubmit={submit}>
         <h2 className="card-title">Import</h2>
@@ -328,7 +328,7 @@ function BackupsTab() {
                 <td className="small">{fileSize(b.size)}</td>
                 <td className="small">{new Date(b.created).toLocaleString()}</td>
                 <td className="row gap">
-                  <a className="btn-like" href={`/api/backups/${b.name}/download`} download>Download</a>
+                  <a className="btn-like" href={`api/backups/${b.name}/download`} download>Download</a>
                   <button className="danger ghost" onClick={() => confirm(`Delete ${b.name}?`) && run(async () => { await api('DELETE', `/backups/${b.name}`); await load(); })}>Delete</button>
                 </td>
               </tr>
@@ -348,6 +348,9 @@ function AccountTab() {
   const [cur, setCur] = useState('');
   const [pw, setPw] = useState('');
   const [ok, setOk] = useState(false);
+  const [signIn, setSignIn] = useState(true);
+  useEffect(() => { get<{ sign_in?: boolean }>('/auth/status').then(s => setSignIn(s.sign_in !== false)).catch(() => {}); }, []);
+  if (!signIn) return <p className="card muted">SWunja has no password here (AUTH_DISABLED): the proxy in front of it, such as SWSuite's login, signs you in. API tokens still work as usual.</p>;
   return (
     <>
       <form className="card row gap wrap" onSubmit={e => { e.preventDefault(); run(async () => { await api('POST', '/password', { current: cur, password: pw }); setOk(true); setCur(''); setPw(''); }); }}>
@@ -370,6 +373,8 @@ function AppearanceTab() {
   return (
     <>
       {err && <p className="error">{err}</p>}
+      {IN_SUITE && <p className="card muted">Inside SWSuite, the theme, accent colour and font come from SWSuite's Settings (the cog in the portal's top bar).</p>}
+      {!IN_SUITE && <>
       <section className="card">
         <h2 className="card-title">Theme</h2>
         <div className="theme-grid">
@@ -408,6 +413,7 @@ function AppearanceTab() {
           ))}
         </div>
       </section>
+      </>}
       <section className="card">
         <h2 className="card-title">Open Tasks</h2>
         <div className="seg">
