@@ -164,13 +164,13 @@ function Shell() {
       <header className="topbar">
         <button className="icon-btn topbar-btn" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen(true)}><MenuIcon size={20} />
           {overdue + waiting > 0 && <span className="topbar-dot" aria-hidden />}</button>
-        <a className="brand" href="#/home"><Logo />SWunja</a>
+        <a className="brand" href="#/home" data-sw-chrome><Logo />SWunja</a>
         <span className="grow" />
         <button className="icon-btn topbar-btn" aria-label="Search" onClick={() => dispatchEvent(new Event('smj:search'))}><Search size={19} /></button>
       </header>
       {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
       <nav className={`sidebar ${navOpen ? 'open' : ''}`}>
-        <a className="brand" href="#/"><Logo />SWunja</a>
+        <a className="brand" href="#/" data-sw-chrome><Logo />SWunja</a>
         {orderedNav(data.appearance).filter(it => !data.appearance.nav.hidden.includes(it.id)).map(it => it.id === 'search'
           ? <button key={it.id} className="nav search-nav" onClick={() => dispatchEvent(new Event('smj:search'))}><it.icon size={17} />Search<kbd>Ctrl K</kbd></button>
           : <a key={it.id} className={`nav ${(it.active ? it.active(route) : route === it.href!.slice(2)) ? 'active' : ''}`} href={it.href}><it.icon size={17} />{it.label}

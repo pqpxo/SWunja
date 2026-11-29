@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, RefreshCw, Search, Trash2, Undo2, X } from 'lucide-react';
-import { api, get, type Activity, type ActivityTarget, type ClaudeSettings, type Task } from './api';
+import { api, BASE_URL, get, type Activity, type ActivityTarget, type ClaudeSettings, type Task } from './api';
 import { useData } from './App';
 import { ago } from './ui';
 
@@ -162,10 +162,10 @@ function Connect() {
       <p className="muted small"><b>Linux hosts:</b> run this on the host, ideally from inside the folder you want tracked. It walks you through the setup:
         your API token (it shows a link to <a href="#/settings/tokens">Settings → API Tokens &amp; MCP</a>), which folders to track, how often to ask about syncing,
         and, if Claude Code is installed there, whether to report its sessions too.</p>
-      <pre className="cmd">curl -fsSL {location.origin}/swjtrack/install | sh</pre>
+      <pre className="cmd">curl -fsSL {BASE_URL}/swjtrack/install | sh</pre>
       <p className="muted small">At the end it asks you to run <code>exec bash</code>, which starts tracking in that shell. Run the same command again later to add folders or change the token.</p>
       <p className="muted small"><b>Claude Code on Windows</b> (optional, reports each session when it ends): download <a href="/swjtrack" download>swjtrack</a> and, in the folder you saved it to,
-        run <code>python swjtrack _setup {location.origin}</code> (it asks for an API token) and then <code>python swjtrack claude-setup</code>.
+        run <code>python swjtrack _setup {BASE_URL}</code> (it asks for an API token) and then <code>python swjtrack claude-setup</code>.
         Claude also offers to update matching tasks during a chat, without any of this.</p>
       <form className="row gap wrap" onSubmit={async e => {
         e.preventDefault(); setMsg('');

@@ -136,7 +136,7 @@ export class ApiError extends Error {
 
 export async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
-  const res = await fetch(`/api${url}`, {
+  const res = await fetch(`api${url}`, {
     method,
     headers: body && !isForm ? { 'content-type': 'application/json' } : undefined,
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
@@ -150,6 +150,11 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
 }
 
 export const get = <T = any>(url: string) => api<T>('GET', url);
+// Relative URLs, so SWunja works at / and under a proxy path such as SWSuite's /swunja/. BASE_URL is the full address
+// to hand out (MCP, webhooks, swjtrack), without a trailing slash.
+export const BASE_URL = new URL('.', location.href).href.replace(/\/$/, '');
+// Inside SWSuite (its theme script marks the page), the suite's Settings choose the theme, accent and font.
+export const IN_SUITE = document.documentElement.classList.contains('sw-suite');
 
 export async function upload(file: File, taskId?: number): Promise<{ id: number; url: string }> {
   const fd = new FormData();
