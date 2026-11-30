@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowUpCircle, Play, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
-import { api, get, type Channel, type ChannelKind, type ClaudeSettings, type HealthCheck, type Update } from './api';
-import { ago } from './ui';
+import { api, get, IN_SUITE, type Channel, type ChannelKind, type ClaudeSettings, type HealthCheck, type Update } from './api';
+import { ago, SuiteKey } from './ui';
 import { useData } from './App';
 import { ProxmoxCard, UnifiCard } from './Proxmox';
 
@@ -98,6 +98,7 @@ function ChannelForm({ item, onDone, onCancel }: { item?: Channel; onDone: () =>
   const [secret, setSecret] = useState('');
   const [err, setErr] = useState('');
   const form = KIND_FORM[kind];
+  const shared = IN_SUITE && kind !== 'webhook'; // webhooks keep their own token
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const cfg = Object.fromEntries(form.fields.map(([k]) => [k, config[k] ?? '']).filter(([, v]) => v !== ''));
@@ -117,9 +118,9 @@ function ChannelForm({ item, onDone, onCancel }: { item?: Channel; onDone: () =>
         {form.fields.map(([k, label, ph]) => (
           <label key={k} className="field"><span className="field-name">{label}</span><input value={config[k] ?? ''} placeholder={ph} onChange={e => setConfig({ ...config, [k]: e.target.value })} /></label>
         ))}
-        <label className="field"><span className="field-name">{form.secret}</span>
+        {shared ? <SuiteKey label={form.secret} has={item?.has_secret} /> : <label className="field"><span className="field-name">{form.secret}</span>
           <input type="password" autoComplete="new-password" value={secret} onChange={e => setSecret(e.target.value)}
-            placeholder={item?.has_secret ? 'Saved; leave blank to keep' : form.secretRequired ? 'Required' : ''} /></label>
+            placeholder={item?.has_secret ? 'Saved; leave blank to keep' : form.secretRequired ? 'Required' : ''} /></label>}
       </div>
       <div className="row gap wrap"><span className="field-name">Send</span>
         {Object.entries(EVENT_LABEL).map(([ev, label]) => (
@@ -130,7 +131,7 @@ function ChannelForm({ item, onDone, onCancel }: { item?: Channel; onDone: () =>
       <div className="row gap">
         <button className="primary">{item ? 'Save' : 'Add Channel'}</button>
         <button type="button" onClick={onCancel}>Cancel</button>
-        {item?.has_secret && <button type="button" className="ghost" onClick={async () => { await api('PATCH', `/channels/${item.id}`, { secret: null }).catch(x => setErr(x.message)); onDone(); }}>Forget Saved Token</button>}
+        {item?.has_secret && !shared && <button type="button" className="ghost" onClick={async () => { await api('PATCH', `/channels/${item.id}`, { secret: null }).catch(x => setErr(x.message)); onDone(); }}>Forget Saved Token</button>}
       </div>
     </form>
   );
@@ -174,11 +175,11 @@ export function IntegrationsTab() {
         <h2 className="card-title">GitHub</h2>
         <p className="muted">Projects with a <b>GitHub</b> link are checked for new releases every 6 hours and compared with their <b>Version</b> field.
           Without a token GitHub allows 60 checks an hour, plenty for a homelab; add a read-only token if you track many repositories.</p>
-        <form className="row gap wrap" onSubmit={async e => { e.preventDefault(); await api('PUT', '/integrations/github', { token }); setToken(''); load(); }}>
+        {IN_SUITE ? <SuiteKey label="Token" has={data.github_token} /> : <form className="row gap wrap" onSubmit={async e => { e.preventDefault(); await api('PUT', '/integrations/github', { token }); setToken(''); load(); }}>
           <input type="password" autoComplete="new-password" aria-label="GitHub token" placeholder={data.github_token ? 'Token saved; enter a new one to replace' : 'github_pat_…'} value={token} onChange={e => setToken(e.target.value)} />
           <button className="primary" disabled={!token}>Save Token</button>
           {data.github_token && <button type="button" className="ghost" onClick={() => api('PUT', '/integrations/github', { token: null }).then(load)}>Remove Token</button>}
-        </form>
+        </form>}
       </section>
       <ClaudeCard />
       <ProxmoxCard />
@@ -205,15 +206,15 @@ function ClaudeCard() {
       <p className="muted">Matches work on the <a href="#/activity">Activity</a> page to the right task and writes its summary. It sends file names, commands, commit messages and what you asked Claude Code for,
         with passwords and tokens masked first, plus the titles of likely tasks; never file contents. Create a key at console.anthropic.com → API Keys.</p>
       <form className="channel-grid" onSubmit={e => { e.preventDefault(); save({ key: key || undefined, model }); }}>
-        <label className="field"><span className="field-name">API Key</span>
-          <input type="password" autoComplete="new-password" value={key} placeholder={c.has_key ? 'Saved; leave blank to keep' : 'sk-ant-…'} onChange={e => setKey(e.target.value)} /></label>
+        {IN_SUITE ? <SuiteKey label="API Key" has={c.has_key} /> : <label className="field"><span className="field-name">API Key</span>
+          <input type="password" autoComplete="new-password" value={key} placeholder={c.has_key ? 'Saved; leave blank to keep' : 'sk-ant-…'} onChange={e => setKey(e.target.value)} /></label>}
         <label className="field"><span className="field-name">Model</span><input value={model} onChange={e => setModel(e.target.value)} /></label>
         <div className="field"><span className="field-name">&nbsp;</span><button className="primary" disabled={!key && model === c.model}>Save</button></div>
       </form>
       <div className="row gap wrap">
         <span className="muted small grow">This month: {c.usage.input.toLocaleString()} input / {c.usage.output.toLocaleString()} output tokens</span>
         {c.has_key && <button onClick={async () => { setMsg('Testing…'); const r = await api<{ ok: boolean; error?: string }>('POST', '/claude/test'); setMsg(r.ok ? 'Key works ✓' : `Failed: ${r.error}`); get<ClaudeSettings>('/claude').then(setC); }}><Send size={14} />Test</button>}
-        {c.has_key && <button className="ghost" onClick={() => confirm('Remove the Claude API key? Matching falls back to word overlap.') && save({ key: null })}>Remove Key</button>}
+        {c.has_key && !IN_SUITE && <button className="ghost" onClick={() => confirm('Remove the Claude API key? Matching falls back to word overlap.') && save({ key: null })}>Remove Key</button>}
       </div>
       {msg && <p className={msg.startsWith('Failed') ? 'error' : 'hint'}>{msg}</p>}
     </section>

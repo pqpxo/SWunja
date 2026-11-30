@@ -2,6 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { PRIORITIES } from './api';
 
+/** Inside SWSuite a shared key has no box here: it is set once in the suite's Settings → Keys. */
+export function SuiteKey({ label, has }: { label: string; has?: boolean }) {
+  const state = has === undefined ? 'Comes from' : has ? 'Set in' : 'Not set: add it in';
+  return <div className="field"><span className="field-name">{label}</span><span className="muted small">{state} SWSuite Settings → Keys</span></div>;
+}
+
 /** Priority as a soft coloured pill. */
 export function Prio({ p }: { p: number }) {
   if (!p) return null;

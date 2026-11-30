@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, get } from './api';
+import { api, get, IN_SUITE } from './api';
+import { SuiteKey } from './ui';
 import { useData } from './App';
 
 type Item = { title: string; kind: string; node: string; ips: string[]; os: string | null; status: string; ports: { port: number; protocol: string }[]; action: 'create' | 'update' };
@@ -51,8 +52,8 @@ function ProxmoxConnection({ conn, onSaved, onCancel }: { conn?: Conn; onSaved: 
         <label className="field"><span className="field-name">Name</span><input value={d.name} placeholder="pve10" onChange={e => setD({ ...d, name: e.target.value })} /></label>
         <label className="field"><span className="field-name">Server</span><input value={d.url} placeholder="https://192.168.1.10:8006" onChange={e => setD({ ...d, url: e.target.value })} /></label>
         <label className="field"><span className="field-name">Token ID</span><input value={d.token_id} placeholder="root@pam!swunja" onChange={e => setD({ ...d, token_id: e.target.value })} /></label>
-        <label className="field"><span className="field-name">Token Secret</span>
-          <input type="password" autoComplete="new-password" value={secret} placeholder={conn?.has_secret ? 'Saved; leave blank to keep' : 'Required'} onChange={e => setSecret(e.target.value)} /></label>
+        {IN_SUITE ? <SuiteKey label="Token Secret" has={conn?.has_secret} /> : <label className="field"><span className="field-name">Token Secret</span>
+          <input type="password" autoComplete="new-password" value={secret} placeholder={conn?.has_secret ? 'Saved; leave blank to keep' : 'Required'} onChange={e => setSecret(e.target.value)} /></label>}
         <div className="field"><span className="field-name">&nbsp;</span><button className="primary" disabled={busy || !d.url || !d.token_id}>{conn ? 'Save' : 'Add Connection'}</button></div>
       </form>
       {conn && <Certificate fingerprint={conn.fingerprint} onForget={() => run(async () => { await api('PATCH', `/proxmox/${conn.id}`, { fingerprint: null }); onSaved(); })} />}
@@ -145,8 +146,8 @@ export function UnifiCard() {
         Needs UniFi Network 9 or newer (10+ for networks).</p>
       <form className="channel-grid" onSubmit={e => { e.preventDefault(); run(async () => { setCfg(await api('PUT', '/unifi', { url: cfg.url, api_key: key || undefined })); setKey(''); }); }}>
         <label className="field"><span className="field-name">Console</span><input value={cfg.url} placeholder="https://192.168.1.1" onChange={e => setCfg({ ...cfg, url: e.target.value })} /></label>
-        <label className="field"><span className="field-name">API Key</span>
-          <input type="password" autoComplete="new-password" value={key} placeholder={cfg.has_secret ? 'Saved; leave blank to keep' : 'Required'} onChange={e => setKey(e.target.value)} /></label>
+        {IN_SUITE ? <SuiteKey label="API Key" has={cfg.has_secret} /> : <label className="field"><span className="field-name">API Key</span>
+          <input type="password" autoComplete="new-password" value={key} placeholder={cfg.has_secret ? 'Saved; leave blank to keep' : 'Required'} onChange={e => setKey(e.target.value)} /></label>}
         <div className="field"><span className="field-name">&nbsp;</span><button className="primary" disabled={busy || !cfg.url}>Save Connection</button></div>
       </form>
       <Certificate fingerprint={cfg.fingerprint} onForget={() => run(async () => setCfg(await api('PUT', '/unifi', { fingerprint: null })))} />

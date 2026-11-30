@@ -281,6 +281,9 @@ To remove the agent, delete `~/.local/bin/swjtrack`, `~/.config/swjtrack` and `~
 
 Everything else is set up in **Settings**, including backups, notification channels, the Claude API key, Google Drive, UniFi, Proxmox, the GitHub token, themes and the sidebar. API keys are write-only: once saved they're never shown again, and they're never included in exports.
 
+> [!NOTE]
+> Inside [SWSuite](https://github.com/pqpxo/SWSuite-V2) the keys are set once in the suite's **Settings > Keys** instead: the Claude key, GitHub token, UniFi key, Proxmox token secret, Google Drive client secret and the notification tokens (by channel type; webhooks keep their own). SWunja reads them from `/run/swsuite/secrets.json` when it needs one, and its own key boxes show a note instead.
+
 To restore a backup, stop the container. Replace `samunja.db` and the `files/` folder in the data volume with the ones from the backup zip, delete `samunja.db-wal` and `samunja.db-shm`, then start the container again. Each zip includes these steps.
 
 <br />
