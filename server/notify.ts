@@ -3,6 +3,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import nodemailer from 'nodemailer';
 import { HttpError } from './services.ts';
+import { CHANNEL_KEYS, suiteKey, suiteName } from './suitekeys.ts';
 
 export const KINDS = ['ntfy', 'gotify', 'homeassistant', 'email', 'webhook', 'pushover'] as const;
 export const EVENTS = ['health', 'maintenance', 'update', 'activity'] as const;
@@ -27,7 +28,12 @@ const NEEDS: Record<Kind, { fields: string[]; urls: string[]; secret: boolean; s
   pushover: { fields: ['user'], urls: [], secret: true, secretName: 'application API token' },
 };
 
-export const getSecret = (db: DatabaseSync, key: string) => (db.prepare('SELECT value FROM secrets WHERE key=?').get(key) as { value: string } | undefined)?.value ?? null;
+/** Inside SWSuite its shared key wins (see suitekeys.ts); otherwise the secrets table. */
+export function getSecret(db: DatabaseSync, key: string): string | null {
+  const kind = key.startsWith('channel:') ? (db.prepare('SELECT kind FROM notify_channels WHERE id=?').get(Number(key.slice(8))) as { kind: string } | undefined)?.kind : undefined;
+  const name = suiteName(key, kind);
+  return (name && suiteKey(name)) || ((db.prepare('SELECT value FROM secrets WHERE key=?').get(key) as { value: string } | undefined)?.value ?? null);
+}
 export function putSecret(db: DatabaseSync, key: string, value: string | null | undefined) {
   if (value === undefined || value === '') return; // blank keeps what's there
   if (value === null) db.prepare('DELETE FROM secrets WHERE key=?').run(key);
@@ -61,7 +67,8 @@ function validate(kind: Kind, config: Config, events: string[], hasSecret: boole
 export function createChannel(db: DatabaseSync, d: ChannelInput): Channel {
   if (!d.name?.trim()) throw new HttpError(400, 'name is required');
   const config = d.config ?? {}, events = d.events ?? [...EVENTS];
-  validate(d.kind!, config, events, !!d.secret);
+  const shared = CHANNEL_KEYS[d.kind!] ? suiteKey(CHANNEL_KEYS[d.kind!]) : null;
+  validate(d.kind!, config, events, !!d.secret || !!shared);
   const id = Number(db.prepare('INSERT INTO notify_channels (name,kind,config,events) VALUES (?,?,?,?)')
     .run(d.name.trim(), d.kind!, JSON.stringify(config), JSON.stringify(events)).lastInsertRowid);
   putSecret(db, `channel:${id}`, d.secret);

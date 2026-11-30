@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CloudUpload, ExternalLink } from 'lucide-react';
-import { api, get } from './api';
-import { ago } from './ui';
+import { api, get, IN_SUITE } from './api';
+import { ago, SuiteKey } from './ui';
 
 type Drive = { client_id: string; has_secret: boolean; connected: boolean; folder_name: string; keep: number; last_upload: { name: string; at: string } | null; last_error: string | null };
 type Code = { user_code: string; verification_url: string; interval: number };
@@ -70,8 +70,8 @@ export function GoogleDriveCard() {
         <form className="channel-grid" onSubmit={e => { e.preventDefault(); act(async () => { await api('PUT', '/gdrive', { client_id: form.client_id, client_secret: form.client_secret || undefined }); setForm(f => ({ ...f, client_secret: '' })); await load(); }); }}>
           <label className="field"><span className="field-name">Client ID</span>
             <input value={form.client_id} placeholder="1234-abc.apps.googleusercontent.com" onChange={e => setForm({ ...form, client_id: e.target.value })} /></label>
-          <label className="field"><span className="field-name">Client Secret</span>
-            <input type="password" autoComplete="new-password" value={form.client_secret} placeholder={d.has_secret ? 'Saved; leave blank to keep' : 'GOCSPX-…'} onChange={e => setForm({ ...form, client_secret: e.target.value })} /></label>
+          {IN_SUITE ? <SuiteKey label="Client Secret" has={d.has_secret} /> : <label className="field"><span className="field-name">Client Secret</span>
+            <input type="password" autoComplete="new-password" value={form.client_secret} placeholder={d.has_secret ? 'Saved; leave blank to keep' : 'GOCSPX-…'} onChange={e => setForm({ ...form, client_secret: e.target.value })} /></label>}
           <div className="field"><span className="field-name">&nbsp;</span><button disabled={busy || !form.client_id.trim() || (!d.has_secret && !form.client_secret)}>Save</button></div>
         </form>
         {ready && !code && <button className="primary" disabled={busy} onClick={() => act(async () => { const c = await api<Code>('POST', '/gdrive/connect'); setCode(c); poll(c.interval); })}>Connect Google Drive</button>}
